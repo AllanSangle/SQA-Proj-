@@ -214,7 +214,8 @@ class AvailableGamesFile:
 
     # Adds a game to the games dictionary to add it to the available games file
     def addGame(self, game, seller, price):
-        self.games[game] = {"seller": seller, "price": round(price, 2)}
+        if game not in self.games:
+            self.games[game] = {"seller": seller, "price": round(price, 2)}
 
     # Deletes a game from the games dictionary to remove it from the available games file
     def deleteAvaliableGames(self, game):
@@ -383,6 +384,9 @@ class MergedDailyTransactions:
             username, user_type, amount = transaction[1], transaction[2], float(transaction[3])
             if username not in self.accounts.accounts:
                 self.log.addConstraintErrors(f"Adding credit to a non-existent user ({self._current_line})")
+                return
+            if amount < 0:
+                self.log.addConstraintErrors(f"Adding a negative credit amount ({self._current_line})")
                 return
             self.accounts.accounts[username]["credit"] += amount
 
