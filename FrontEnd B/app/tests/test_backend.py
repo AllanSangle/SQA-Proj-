@@ -1,9 +1,11 @@
-"""Pytest cases T1-T30 for the backend.
+"""Pytest cases T1-T51 for the backend.
 From the app directory: python -m pytest tests/test_backend.py -v
 """
 
 from copy import deepcopy
-
+from unittest.mock import Mock, call
+import backend as backend_module
+from pathlib import Path
 import pytest
 
 from backend import (
@@ -363,7 +365,7 @@ class Testcases:
 
     def test_T25_collection_handler_ignores_non_buy_code(self, backend):
         """
-        What It Does: Checks if a non-buy transaction code does not change ownership
+        What It Does: Checks if a non buy transaction code does not change ownership
         How It Does It: pass the Minecraft/fulluser sell tuple to the collection handler.
         Expected: All data remains unchanged
         """
@@ -437,7 +439,140 @@ class Testcases:
         """
         with pytest.raises(ValueError, match=r'^Invalid transaction code "99"$'):
             backend._fields("99 bad")
+    def test_T31_read_existing_file(self, tmp_path):
+        """What: read a valid file.
+        How: create a temporary UTF-8 file and call readFile directly.
+        Expected: two strings without newline characters and no fatal errors.
+        """
+        path = tmp_path / "input.txt"
+        path.write_text("first\nsecond\n", encoding="utf-8")
+        files = FileHandler()
 
+        assert files.readFile(path) == ["first", "second"]
+        assert files.fatal_errors == []
+
+    def test_T32_read_missing_file(self, tmp_path):
+        """What: handle a missing file.
+        How: call readFile with a temporary path that does not exist.
+        Expected: None and one fatal read error; no exception escapes.
+        """
+        path = tmp_path / "missing.txt"
+        files = FileHandler()
+
+        assert files.readFile(path) is None
+        assert len(files.fatal_errors) == 1
+        assert files.fatal_errors[0].startswith(
+            f'ERROR: (FATAL) unable to read file "{path}": '
+        )
+
+    def test_T33_write_valid_file(self, tmp_path):
+        """What: write lines to a valid destination.
+        How: call writeFile, then independently read the temporary file.
+        Expected: True, the two lines with a final newline, and no errors.
+        """
+        path = tmp_path / "output.txt"
+        files = FileHandler()
+
+        assert files.writeFile(path, ["first", "second"]) is True
+        assert path.read_text(encoding="utf-8") == "first\nsecond\n"
+        assert files.fatal_errors == []
+
+    def test_T34_write_invalid_path(self, tmp_path):
+        """What: handle a write failure.
+        How: write inside a directory that has not been created.
+        Expected: False, one fatal write error, and no output file.
+        """
+        path = tmp_path / "missing_directory" / "output.txt"
+        files = FileHandler()
+
+        assert files.writeFile(path, ["first", "second"]) is False
+        assert len(files.fatal_errors) == 1
+        assert files.fatal_errors[0].startswith(
+            f'ERROR: (FATAL) unable to write to file "{path}": '
+        )
+        assert not path.exists()
+
+    def test_T35_load_valid_accounts(self, backend, monkeypatch):
+        """What: load valid accounts and replace stale data.
+        How: mock only file reading; execute the real account loader.
+        Expected: True and exactly buyer01, type BS, credit 100.00.
+        """
+        accounts = backend.accounts
+        accounts.accounts = {"olduser": {"type": "SS", "credit": 5.0}}
+        read = Mock(return_value=[f"{'buyer01':<15} {'BS':<2} {100.0:09.2f}", "END"])
+        monkeypatch.setattr(backend.file_handler, "readFile", read)
+
+        assert accounts.load() is True
+        assert accounts.accounts == {"buyer01": {"type": "BS", "credit": 100.0}}
+        read.assert_called_once_with(accounts.path)
+        assert backend.file_handler.fatal_errors == []
+
+    def test_T36_reject_invalid_account_length(self, backend, monkeypatch):
+        """What: reject an account record with the wrong length.
+        How: supply 'bad' through a mocked readFile call.
+        Expected: False and the exact invalid account fatal error.
+        """
+        monkeypatch.setattr(backend.file_handler, "readFile", Mock(return_value=["bad"]))
+
+        assert backend.accounts.load() is False
+        assert backend.file_handler.fatal_errors == [
+            f'ERROR: (FATAL) Invalid account input in "{backend.accounts.path}": \'bad\''
+        ]
+
+    def test_T37_load_valid_games(self, backend, monkeypatch):
+        """What: load valid listings and replace stale data.
+        How: mock file reading and call the real game loader.
+        Expected: True and only Spiderman, seller01, price 15.00.
+        """
+        games = backend.games
+        games.games = {"OldGame": {"seller": "admin01", "price": 1.0}}
+        read = Mock(return_value=[
+            f"{'Spiderman':<26} {'seller01':<15} {15.0:06.2f}", "END"
+        ])
+        monkeypatch.setattr(backend.file_handler, "readFile", read)
+
+        assert games.load() is True
+        assert games.games == {"Spiderman": {"seller": "seller01", "price": 15.0}}
+        read.assert_called_once_with(games.path)
+        assert backend.file_handler.fatal_errors == []
+
+    def test_T38_reject_invalid_game_length(self, backend, monkeypatch):
+        """What: reject a listing with the wrong length.
+        How: return 'bad' from the mocked file reader.
+        Expected: False and the exact invalid game fatal error.
+        """
+        monkeypatch.setattr(backend.file_handler, "readFile", Mock(return_value=["bad"]))
+
+        assert backend.games.load() is False
+        assert backend.file_handler.fatal_errors == [
+            f'ERROR: (FATAL) Invalid game input in "{backend.games.path}": \'bad\''
+        ]
+
+    def test_T39_load_valid_collection(self, backend, monkeypatch):
+        """What: load ownership records and replace stale entries.
+        How: supply one valid record plus END to the real loader.
+        Expected: True and only the Spiderman/buyer01 ownership pair.
+        """
+        collection = backend.collection
+        collection.collection = {("OldGame", "olduser")}
+        read = Mock(return_value=[f"{'Spiderman':<26} {'buyer01':<15}", "END"])
+        monkeypatch.setattr(backend.file_handler, "readFile", read)
+
+        assert collection.load() is True
+        assert collection.collection == {("Spiderman", "buyer01")}
+        read.assert_called_once_with(collection.path)
+        assert backend.file_handler.fatal_errors == []
+    def test_T40_reject_invalid_collection_length(self, backend, monkeypatch):
+        """What: reject an ownership record with the wrong length.
+        How: return 'bad' from the mocked file reader.
+        Expected: False and the exact invalid collection fatal error.
+        """
+        monkeypatch.setattr(backend.file_handler, "readFile", Mock(return_value=["bad"]))
+
+        assert backend.collection.load() is False
+        assert backend.file_handler.fatal_errors == [
+            f'ERROR: (FATAL) Invalid game collection input in "{backend.collection.path}": \'bad\''
+        ]
     def test_T41_addcredit_negative_error_logged(self, backend):
         """
         What It Does: Checks if adding a negative credit amount to a user is rejected and logs a constraint error
@@ -450,3 +585,273 @@ class Testcases:
 
         assert backend.accounts.accounts["buyer01"]["credit"] == credit_before_test # checks if buyer01's balance remained the same to see if the transaction was prevented 
         assert backend.log.constraint_errors # check if the constraint error was logged
+    def test_T42_save_sorted_accounts(self, backend, monkeypatch):
+        accounts = backend.accounts  # Get the account-management object from the fixture.
+
+        accounts.accounts = {
+            "seller01": {"type": "SS", "credit": 50.0},  # Insert seller first to check sorting.
+            "buyer01": {"type": "BS", "credit": 100.0},
+        }
+
+        write = Mock(return_value=True)  # Simulate a successful write and record its arguments.
+        monkeypatch.setattr(
+            backend.file_handler, "writeFile", write
+        )  # Temporarily replace file writing; pytest restores it after this test.
+
+        assert accounts.saveAccountInfo() is True  # Saving should report success.
+
+        write.assert_called_once_with(accounts.path, [  # Check the destination and exact output.
+            f"{'buyer01':<15} BS {100.0:09.2f}",  # Buyer first; username padded to 15 characters.
+            f"{'seller01':<15} SS {50.0:09.2f}",  # Credit uses 9 characters and 2 decimal places.
+            "END",  # Saved account records must end with this marker.
+        ])
+
+
+    def test_T43_save_sorted_games(self, backend, monkeypatch):
+        games = backend.games  # Get the available-games object.
+
+        games.games = {
+            "Spiderman": {"seller": "seller01", "price": 15.0},  # Insert in reverse alphabetical order.
+            "Hades": {"seller": "seller01", "price": 24.99},
+        }
+
+        write = Mock(return_value=True)  # Capture writes without creating or changing a file.
+        monkeypatch.setattr(backend.file_handler, "writeFile", write)
+
+        assert games.saveGameInfo() is True  # The method should return the successful write result.
+
+        write.assert_called_once_with(games.path, [  # Verify one write with sorted, formatted records.
+            f"{'Hades':<26} {'seller01':<15} {24.99:06.2f}",  # Hades first; price is 6 characters wide.
+            f"{'Spiderman':<26} {'seller01':<15} {15.0:06.2f}",  # Game/seller fields use widths 26/15.
+            "END",  # Marks the end of the listings.
+        ])
+
+
+    def test_T44_save_sorted_collection(self, backend, monkeypatch):
+        collection = backend.collection  # Get the ownership collection object.
+        collection.collection = {
+            ("Spiderman", "buyer01"),
+            ("Celeste", "fulluser"),
+        }  # Each pair stores the game name followed by its owner.
+
+        write = Mock(return_value=True)  # Simulate successful writing and capture the output.
+        monkeypatch.setattr(backend.file_handler, "writeFile", write)
+
+        assert collection.saveCollectionInfo() is True  # Saving should succeed.
+
+        write.assert_called_once_with(collection.path, [  # Check sorting, spacing and destination.
+            f"{'Celeste':<26} {'fulluser':<15}",  # Celeste must appear before Spiderman.
+            f"{'Spiderman':<26} {'buyer01':<15}",  # Pad the game and owner to their required widths.
+            "END",
+        ])
+
+
+    def test_T45_parse_create_record(self):
+        line = f"01 {'newuser':<15} BS {75.0:09.2f}"  # Build a valid fixed-width create record.
+
+        assert MergedDailyTransactions._fields(line) == (
+            "01", "newuser", "BS", 75.0
+        )  # Check that parsing removes padding and converts the amount to a float.
+
+
+    def test_T46_parse_refund_record(self):
+        line = f"05 {'buyer01':<15} {'seller01':<15} {20.0:09.2f}"  # Code 05 represents a refund.
+
+        assert MergedDailyTransactions._fields(line) == (
+            "05", "buyer01", "seller01", 20.0
+        )  # Verify the buyer, seller and refund amount are extracted in the correct order.
+
+
+    def test_T47_parse_sell_record(self):
+        line = f"03 {'Spiderman':<26} {'seller01':<15} {30.0:06.2f}"  # Build a valid sell record.
+
+        assert MergedDailyTransactions._fields(line) == (
+            "03", "Spiderman", "seller01", 30.0
+        )  # Verify the transaction code, game, seller and numeric price.
+
+
+    def test_T48_parse_buy_record(self):
+        line = (
+            f"04 {'Spiderman':<26} {'seller01':<15} {'buyer01':<15} {15.0:06.2f}"
+        )  # Build a buy record containing both the seller and buyer.
+
+        assert MergedDailyTransactions._fields(line) == (
+            "04", "Spiderman", "seller01", "buyer01", 15.0
+        )  # Verify all fields, including the distinction between seller and buyer.
+
+
+    def test_T49_process_mixed_transactions(self, backend, monkeypatch):
+        missing_seller = (
+            f"03 {'Orphan':<26} {'nolonger':<15} {30.0:06.2f}"
+        )  # Invalid operation: the seller does not exist.
+
+        missing_game = (
+            f"04 {'Missing':<26} {'seller01':<15} {'buyer01':<15} {15.0:06.2f}"
+        )  # Invalid operation: the game is not listed.
+
+        already_owned = (
+            f"04 {'Celeste':<26} {'admin01':<15} {'fulluser':<15} {19.99:06.2f}"
+        )  # Invalid operation: fulluser already owns Celeste in the fixture.
+
+        lines = [
+            "",  # Blank records should be skipped.
+            f"00 {'buyer01':<15} BS {0.0:09.2f}",  # Logout should not change stored data.
+            f"01 {'newuser':<15} BS {0.0:09.2f}",  # Create newuser with zero credit.
+            f"06 {'newuser':<15} BS {25.0:09.2f}",  # Add 25.00 credit to newuser.
+            f"02 {'deleteme':<15} FS {0.0:09.2f}",  # Delete deleteme and their listings.
+            f"05 {'buyer01':<15} {'seller01':<15} {20.0:09.2f}",  # Transfer the refund.
+            f"03 {'NewGame':<26} {'seller01':<15} {30.0:06.2f}",  # Add a valid listing.
+            missing_seller,  # Should log a constraint error and continue.
+            missing_game,  # Should log another constraint error and continue.
+            already_owned,  # Should reject duplicate ownership and continue.
+            f"04 {'Spiderman':<26} {'seller01':<15} {'buyer01':<15} {15.0:06.2f}",
+        ]  # The final purchase verifies that processing continues after the rejected operations.
+
+        read = Mock(return_value=lines)  # Supply these records without reading a transaction file.
+        monkeypatch.setattr(backend.file_handler, "readFile", read)
+
+        expected_accounts, expected_games, expected_collection = snapshot(
+            backend
+        )  # Copy the starting data so expected values remain independent of actual changes.
+
+        expected_accounts["newuser"] = {
+            "type": "BS", "credit": 25.0
+        }  # Expected result of creating the account and adding credit.
+
+        del expected_accounts["deleteme"]  # The deleted account should no longer exist.
+        expected_accounts["buyer01"]["credit"] = 120.0  # Starting 100.00 plus a 20.00 refund.
+        expected_accounts["seller01"]["credit"] = 30.0  # Starting 50.00 minus a 20.00 refund.
+        del expected_games["GTA V"]  # This listing belongs to the deleted account.
+
+        expected_games["NewGame"] = {
+            "seller": "seller01", "price": 30.0
+        }  # Expected listing created by the valid sell transaction.
+
+        expected_collection.add(
+            ("Spiderman", "buyer01")
+        )  # The final buy should add this ownership pair.
+
+        assert backend.run() is True  # Constraint errors should not cause a fatal processing failure.
+        read.assert_called_once_with(backend.path)  # Verify the configured transaction path was used.
+
+        assert snapshot(backend) == (
+            expected_accounts, expected_games, expected_collection
+        )  # Compare the complete state, including records that should remain unchanged.
+
+        assert backend.file_handler.fatal_errors == []  # No fatal error should have occurred.
+
+        assert backend.log.constraint_errors == [
+            f"ERROR: Seller isn't an existing user (transaction: {missing_seller})",
+            f"ERROR: Game being bought doesn't exist (transaction: {missing_game})",
+            f"ERROR: Buyer buying a game that they already own (transaction: {already_owned}",
+        ]  # Require exactly these three errors, in order; the backend's final message lacks a closing ")".
+
+
+    def test_T50_stop_on_invalid_transaction(self, backend, monkeypatch):
+        read = Mock(return_value=["99 bad"])  # Supply a record with an unsupported transaction code.
+        monkeypatch.setattr(
+            backend.file_handler, "readFile", read
+        )  # Replace file reading while keeping the real parser and processor.
+
+        before = snapshot(backend)  # Preserve the original data for comparison.
+
+        assert backend.run() is False  # An invalid transaction must cause processing to fail.
+        read.assert_called_once_with(backend.path)  # Verify which path the processor attempted to read.
+        assert snapshot(backend) == before  # This invalid first record must not change any data.
+
+        assert backend.file_handler.fatal_errors == [
+            f'ERROR: (FATAL) Invalid transaction in "{backend.path}": '
+            '\'99 bad\' (Invalid transaction code "99")'
+        ]  # Adjacent strings form one expected message containing the path, record and parser error.
+
+        assert backend.log.constraint_errors == []  # This is a fatal format error, not a constraint error.
+
+
+    def test_T51_main_success(self, monkeypatch):
+        class_names = (
+            "FileHandler", "FailedConstraintLog", "UserAccountsFile",
+            "AvailableGamesFile", "GameCollectionFile", "MergedDailyTransactions",
+        )  # Dependencies that main() normally constructs.
+
+        constructors = {}  # Store mocked constructors so their arguments can be checked.
+        instances = {}  # Store the fake objects returned by those constructors.
+
+        for name in class_names:
+            instance = Mock(
+                spec=getattr(backend_module, name)
+            )  # Restrict mock attributes to those provided by the real class.
+
+            constructor = Mock(return_value=instance)  # Constructing this class will return our fake object.
+            constructors[name] = constructor  # Keep the constructor for later assertions.
+            instances[name] = instance  # Keep the fake object for configuring method results.
+
+            monkeypatch.setattr(
+                backend_module, name, constructor
+            )  # Replace the class where main() looks it up; pytest restores it afterwards.
+
+        files = instances["FileHandler"]  # Fake file handler.
+        log = instances["FailedConstraintLog"]  # Fake constraint-error logger.
+        accounts = instances["UserAccountsFile"]  # Fake account manager.
+        games = instances["AvailableGamesFile"]  # Fake listing manager.
+        collection = instances["GameCollectionFile"]  # Fake ownership manager.
+        processor = instances["MergedDailyTransactions"]  # Fake transaction processor.
+
+        accounts.load.return_value = True  # Simulate successful account loading.
+        games.load.return_value = True  # Simulate successful listing loading.
+        collection.load.return_value = True  # Simulate successful ownership loading.
+        processor.run.return_value = True  # Simulate successful transaction processing.
+        accounts.saveAccountInfo.return_value = True  # Simulate successful account saving.
+        games.saveGameInfo.return_value = True  # Simulate successful listing saving.
+        collection.saveCollectionInfo.return_value = True  # Simulate successful ownership saving.
+
+        monkeypatch.setattr(
+            backend_module.sys, "argv", ["backend.py"]
+        )  # Supply no file arguments, so main() must choose its default paths.
+
+        steps = Mock()  # Collect calls from different objects into one ordered history.
+        steps.attach_mock(accounts.load, "load_accounts")  # Track account loading.
+        steps.attach_mock(games.load, "load_games")  # Track listing loading.
+        steps.attach_mock(collection.load, "load_collection")  # Track ownership loading.
+        steps.attach_mock(processor.run, "process")  # Track transaction processing.
+        steps.attach_mock(accounts.saveAccountInfo, "save_accounts")  # Track account saving.
+        steps.attach_mock(games.saveGameInfo, "save_games")  # Track listing saving.
+        steps.attach_mock(collection.saveCollectionInfo, "save_collection")  # Track ownership saving.
+        steps.attach_mock(log.displayConstraintErrors, "display_constraints")  # Track constraint display.
+        steps.attach_mock(files.displayFatalError, "display_fatal")  # Track fatal-error display.
+
+        assert backend_module.main() == 0  # A fully successful execution should return status 0.
+
+        base = Path(
+            backend_module.__file__
+        ).resolve().parent  # Find the backend directory used to build default file paths.
+
+        constructors["FileHandler"].assert_called_once_with()  # Require one file handler with no arguments.
+        constructors["FailedConstraintLog"].assert_called_once_with()  # Require one constraint logger.
+
+        constructors["UserAccountsFile"].assert_called_once_with(
+            str(base / "currentaccounts.txt"), files
+        )  # Verify the default account path and shared file handler.
+
+        constructors["AvailableGamesFile"].assert_called_once_with(
+            str(base / "availablegames.txt"), files
+        )  # Verify the default listing path and shared file handler.
+
+        constructors["GameCollectionFile"].assert_called_once_with(
+            str(base / "gamescollection.txt"), files
+        )  # Verify the default ownership path and shared file handler.
+
+        constructors["MergedDailyTransactions"].assert_called_once_with(
+            str(base / "mergedtransactions.atf"), files, accounts, games, collection, log
+        )  # Verify the processor receives the correct path and all constructed dependencies.
+
+        assert steps.mock_calls == [
+            call.load_accounts(),  # First load accounts.
+            call.load_games(),  # Then load listings.
+            call.load_collection(),  # Then load ownership.
+            call.process(),  # Process transactions only after loading.
+            call.save_accounts(),  # Save the resulting accounts.
+            call.save_games(),  # Save the resulting listings.
+            call.save_collection(),  # Save the resulting ownership.
+            call.display_constraints(),  # Display constraint errors.
+            call.display_fatal(),  # Finally display fatal errors.
+        ]  # Exact equality also rejects missing, repeated or unexpected method calls.
