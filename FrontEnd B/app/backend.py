@@ -419,8 +419,15 @@ class MergedDailyTransactions:
         if buyer not in self.accounts.accounts or seller not in self.accounts.accounts:
             self.log.addConstraintErrors(f"Refund refers to a user that does not exist ({self._current_line})")
             return
-        self.accounts.accounts[seller]["credit"] -= float(amount)
-        self.accounts.accounts[buyer]["credit"] += float(amount)
+
+        amount = float(amount)
+
+        if amount <= 0 or self.accounts.accounts[seller]["credit"] < amount:
+            self.log.addConstraintErrors(f"Refund Would Make Seller's Balance Invalid ({self._current_line})")
+            return
+        
+        self.accounts.accounts[seller]["credit"] = round(self.accounts.accounts[seller]["credit"] - amount, 2)
+        self.accounts.accounts[buyer]["credit"] = round(self.accounts.accounts[buyer]["credit"] + amount, 2)
 
     # Runs the procedure of the merged transaction file, by reading through transactions and applying its required changes
     def run(self):
@@ -459,13 +466,20 @@ class MergedDailyTransactions:
                 # if the transaction is a buy transaction, then apply the changes to be made in the game collection file 
                 elif code == "04":
                     _, game, seller, buyer, price = transaction
+                    price = float(price)
                     # error if the game being purchased doesn't exist
                     if game not in self.games.games:
                         self.log.addConstraintErrors(f"Game being bought doesn't exist (transaction: {line})")
                         continue
+                    if self.games.games[game]["seller"] != seller:
+                        self.log.addConstraintErrors(f"Incorrect seller for that game (transaction: {line})")
+                        continue
                     # error if user is purchasing a game they already own
                     if self.collection.ownsGame(buyer, game):
                         self.log.addConstraintErrors(f"Buyer buying a game that they already own (transaction: {line}")
+                        continue
+                    if self.accounts.accounts[buyer]["credit"] < price:
+                        self.log.addConstraintErrors(f"Buyer has insufficient credits (transaction: {line})")
                         continue
                     self.addCollectionChanges(transaction)
             # fatal error if invalid input in transaction

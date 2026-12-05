@@ -143,22 +143,7 @@ void FrontEnd::handleLogout() {
         displayError("The daily transaction file could not be written.");
     }
 
-    // merges trasnactions and displays error if it fails
-    if (!files.mergeTransactions("mergedtransactions.atf")) {
-        displayError(
-            "Transactions could not be merged. "
-            "The session file is still in transout.atf."
-        );
-        return;
-    }
-
     session.endSession();
-
-    // runs the backend and displays an error if it fails to run
-    if (!files.runBackend("mergedtransactions.atf")) {
-        displayError("Logged out (Backend failed to update files)");
-        return;
-    }
 
     displayMessage("Logged out.");
 }
@@ -503,7 +488,7 @@ void FrontEnd::handleAddCredit() {
     string amountText;
     string username = session.getCurrentUser().getUsername();
     if (!promptForInput("Enter amount of credit to add: ", amountText)) return;
-    if (session.isAdmin() || session.isActMgr() && !promptForInput("Enter username to credit: ", username)) return;
+    if ((session.isAdmin() || session.isActMgr()) && !promptForInput("Enter username to credit: ", username)) return;
     username = trim(username);
 
     // The amount must be a valid number greater than 0.0

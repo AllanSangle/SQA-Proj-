@@ -18,11 +18,8 @@ int main(int argc, char* argv[]) {
     string collectionFile = (argc > 3) ? argv[3] : "gamescollection.txt";
     string transactionFile = (argc > 4) ? argv[4] : "transout.atf";
 
-    // clears the transaction file for the session 
-    ofstream mergedFile("mergedtransactions.atf", ios::trunc);
-
     FileManager files(accountsFile, gamesFile, collectionFile, transactionFile);
-    mergedFile.close();
+
     FrontEnd frontEnd(cin, cout, files);
     frontEnd.run();
     return 0;
