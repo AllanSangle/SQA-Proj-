@@ -1,10 +1,10 @@
 @echo off
 setlocal
 @REM  compile frontend before running
+@REM ./daily.bat currentaccounts.txt availablegames.txt gamescollection.txt sessions/day1 output/day1
 
 @REM  changes current working directory to the folder the script is located in
 cd /d "%~dp0"
-@REM  daily.bat currentaccounts.txt availablegames.txt gamescollection.txt sessions output
 
 @REM  Informs user on how to run script if they don't use the correct amount of args
 if "%~5"=="" (
