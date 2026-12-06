@@ -85,7 +85,7 @@ exit /b 0
 :RunSession
 set "USER_INPUT_FILE=%~1"
 set "SESSION=%~n1"
-set "TRANSACTION_FILE=%OUTPUT_FOLDER%\%SESSION%_transactions.atf"
+set "TRANSACTION_FILE=%OUTPUT_FOLDER%\%SESSION%.atf"
 
 echo Current Session: %SESSION%
 

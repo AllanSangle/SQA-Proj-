@@ -1,0 +1,9 @@
+accountManager  AM 000500.00
+accountmanager2 AM 000480.00
+admin01         AA 000500.00
+buyer01         BS 000244.99
+newseller       SS 000000.00
+newuser         BS 000200.00
+seller01        SS 000045.01
+sysadmin        AA 000900.00
+END

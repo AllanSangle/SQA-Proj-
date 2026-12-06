@@ -1,0 +1,9 @@
+accountManager  AM 000500.00
+admin01         AA 000500.00
+buyer01         BS 000150.00
+deleteme        FS 000020.00
+fulluser        FS 000100.00
+newuser         BS 000200.00
+seller01        SS 000050.00
+sysadmin        AA 000900.00
+END

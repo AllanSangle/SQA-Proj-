@@ -1,0 +1,5 @@
+Arkham Knight              newuser        
+Celeste                    fulluser       
+GTA VI                     buyer01        
+Resident Evil              newuser        
+END

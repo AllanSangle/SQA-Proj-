@@ -1,0 +1,8 @@
+Arkham Knight              seller01        040.00
+COD BO7                    fulluser        070.00
+GTA VI                     seller01        024.99
+Minecraft                  seller01        015.00
+Spiderman                  fulluser        075.00
+Spiderman 2                seller01        080.00
+Wolverine                  admin01         019.99
+END

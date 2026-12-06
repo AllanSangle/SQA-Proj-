@@ -1,0 +1,10 @@
+01 newuser         BS 000000.00
+06 newuser         BS 000200.00
+02 pooruser        BS 000010.00
+00 admin01         AA 000500.00
+06 buyer01         BS 000050.00
+04 GTA VI                     seller01        buyer01         024.99
+00 buyer01         BS 000125.01
+03 Spiderman 2                seller01        080.00
+00 seller01        SS 000050.00
+00

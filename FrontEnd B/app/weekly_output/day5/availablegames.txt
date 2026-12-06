@@ -1,0 +1,8 @@
+Arkham Knight              seller01        040.00
+GTA VI                     seller01        024.99
+Minecraft                  seller01        015.00
+NBA 2K27                   newseller       085.00
+Resident Evil              seller01        050.00
+Spiderman 2                seller01        080.00
+Wolverine                  admin01         019.99
+END
