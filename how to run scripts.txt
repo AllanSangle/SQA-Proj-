@@ -1,9 +1,0 @@
-first:
-compile the frontend:
-g++ -o distribution-system *.cpp
-
-To run daily script:
-./daily.bat currentaccounts.txt availablegames.txt gamescollection.txt sessions/day1 daily_output/day1
-
-To run weekly script:
-./weekly.bat
