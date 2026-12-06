@@ -3,6 +3,9 @@ admin01
 create
 newuser
 buy-standard
+addcredit
+200
+newuser
 delete
 pooruser
 logout

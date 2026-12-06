@@ -1,14 +1,14 @@
 @echo off
 setlocal
-@REM  compile frontend before running
-@REM ./daily.bat currentaccounts.txt availablegames.txt gamescollection.txt sessions/day1 output/day1
+@REM  compile frontend before running: g++ -o distribution-system *.cpp
+@REM ./daily.bat currentaccounts.txt availablegames.txt gamescollection.txt sessions/day1 daily_output/day1
 
 @REM  changes current working directory to the folder the script is located in
 cd /d "%~dp0"
 
 @REM  Informs user on how to run script if they don't use the correct amount of args
 if "%~5"=="" (
-    echo Enter: daily.bat ACCOUNTS_FILE GAMES_FILE GAMECOLLECTION_FILE SESSION_INPUT_FOLDER OUTPUT_FOLDER
+    echo Enter: ./daily.bat currentaccounts.txt availablegames.txt gamescollection.txt sessions/day1 daily_output/day1
     exit /b 1
 )
 
@@ -21,6 +21,15 @@ set "OUTPUT_FOLDER=%~5"
 
 if not exist "%OUTPUT_FOLDER%" mkdir "%OUTPUT_FOLDER%"
 
+@REM saves copies of the input data files
+set "OUTPUT_ACCOUNTS_FILE=%OUTPUT_FOLDER%\currentaccounts.txt"
+set "OUTPUT_GAMES_FILE=%OUTPUT_FOLDER%\availablegames.txt"
+set "OUTPUT_GAMECOLLECTION_FILE=%OUTPUT_FOLDER%\gamescollection.txt"
+
+@REM copies input data files into the output folder
+copy /y "%ACCOUNTS_FILE%" "%OUTPUT_ACCOUNTS_FILE%" >nul
+copy /y "%GAMES_FILE%" "%OUTPUT_GAMES_FILE%" >nul
+copy /y "%GAMECOLLECTION_FILE%" "%OUTPUT_GAMECOLLECTION_FILE%" >nul
 
 @REM  sets the merged daily transaction file and deletes previous ones
 set "MERGED_DAILY_TRANSACTION_FILE=%OUTPUT_FOLDER%\MergedDailyTransactions.atf"
@@ -55,7 +64,7 @@ echo Merged Daily Transaction File Has Been Made
 echo.
 
 @REM  runs the backend using the merged daily transaction file as input
-python backend.py "%ACCOUNTS_FILE%" "%GAMES_FILE%" "%GAMECOLLECTION_FILE%" "%MERGED_DAILY_TRANSACTION_FILE%"
+python backend.py "%OUTPUT_ACCOUNTS_FILE%" "%OUTPUT_GAMES_FILE%" "%OUTPUT_GAMECOLLECTION_FILE%" "%MERGED_DAILY_TRANSACTION_FILE%"
 
 @REM  informs user of an error
 if errorlevel 1 (
@@ -66,6 +75,9 @@ if errorlevel 1 (
 @REM  informs user of the backend successfully applying the merged daily transaction changes to the input data files
 echo.
 echo Backend Updated Data Based On Merged Transactrions Daily Sessions
+echo.
+echo Updated data files located in: %OUTPUT_FOLDER%
+
 exit /b 0
 
 
@@ -81,7 +93,7 @@ echo Current Session: %SESSION%
 if exist "%TRANSACTION_FILE%" del "%TRANSACTION_FILE%"
 
 @REM  runs the frontend, and uses the session input as user input
-distribution-system.exe "%ACCOUNTS_FILE%" "%GAMES_FILE%" "%GAMECOLLECTION_FILE%" "%TRANSACTION_FILE%" < "%USER_INPUT_FILE%"
+distribution-system.exe "%OUTPUT_ACCOUNTS_FILE%" "%OUTPUT_GAMES_FILE%" "%OUTPUT_GAMECOLLECTION_FILE%" "%TRANSACTION_FILE%" < "%USER_INPUT_FILE%"
 
 @REM  informs user of a failure for a specific session
 if errorlevel 1 (
